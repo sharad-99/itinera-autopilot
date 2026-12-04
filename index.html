@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Itinera Autopilot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an ops console for a travel desk — calm, exact, confident.
+   IDEA: a booked holiday's day-planner that repairs itself while you watch.
+   PICTURE: four day columns on a time axis; rain bands, red conflicts, teal fixes.
+   COLOUR and TYPE: Goa sea teal dominant, sand support, sunset coral accent; Outfit + Inter.
+   LAYOUT: teal command band with KPIs → signals + planner → decisions → concierge → audit. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#0c1719);--card:light-dark(#fff,#132326);--ink:light-dark(#11272b,#e6f0ef);--mute:light-dark(#5b6f72,#93a9ab);--line:light-dark(#e3e0d8,#24393c);--sea:#0f6e74;--sea2:light-dark(#d9efee,#17393b);--sand:light-dark(#f3ead8,#2a2a20);--coral:#f2603f;--rain:light-dark(#c9d8e8,#24384f);--ok:#1c8a5a;--warn:#c4521f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,system-ui,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+h2{font-size:22px;margin-bottom:12px}h3{font-size:16px;margin-bottom:8px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}.wrap{max-width:1280px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+button,select,input{font:inherit;font-size:15px}button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 14px;min-height:40px}
+button.pri{background:var(--coral);border-color:var(--coral);color:#fff;font-weight:600}button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+select,input[type=text],input[type=number]{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:8px 10px;min-height:40px}
+.small{font-size:13px;color:var(--mute)}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:var(--sea);color:#fff}.top .small{color:#cfe9e8}
+.brand{display:flex;gap:10px;align-items:center;font-family:Outfit;font-weight:600;font-size:15px;color:#cfe9e8}
+.brand svg{width:28px;height:28px}
+.top h1{font-size:clamp(28px,4vw,44px);margin:10px 0 6px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:20px}
+.kpi{background:rgba(255,255,255,.1);border-radius:12px;padding:12px}.kpi b{display:block;font:600 26px Outfit;white-space:nowrap}.kpi span{font-size:13px;color:#cfe9e8}
+.mode{display:inline-block;margin-top:8px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.15);font-size:13px}
+@media(max-width:820px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<header class="band top"><div class="wrap">
+ <div class="brand"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#fff" opacity=".15"/><path d="M6 20c4-3 8-3 10 0s6 3 10 0" stroke="#f2603f" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="16" cy="11" r="4" fill="#fff"/></svg>Itinera Autopilot · Track A prototype</div>
+ <h1>Agents that re-plan a booked holiday before the traveller notices</h1>
+ <p class="small" style="max-width:760px;margin:0">Booked package: <b style="color:#fff">Goa 3N/4D, 18–21 Dec 2026, 2 adults, Candolim</b>. Watcher agents pick up disruptions. A constraint engine finds conflicts, and the re-planner repairs them within decision rights set by the operator. Anything above those limits goes to a human travel agent.</p>
+ <span class="mode" id="mode">Checking LLM access…</span>
+ <div class="kpis" id="kpis"></div>
+</div></header>
+
+<style>
+.grid2{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px}
+@media(max-width:980px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.ctl{display:grid;gap:4px;margin-bottom:12px}.ctl label{font-size:13px;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--sea2);border:1px solid transparent}
+.chip.on{background:var(--sea);color:#fff}.chip.sig{background:var(--sand)}
+input[type=range]{width:100%;accent-color:var(--coral)}
+.tl{display:grid;grid-template-columns:44px repeat(4,minmax(150px,1fr));gap:8px;min-width:700px}
+.dayh{font:600 14px Outfit;padding:6px 4px;border-bottom:2px solid var(--line)}.dayh small{display:block;font:400 12px Inter;color:var(--mute)}
+.col{position:relative;background:repeating-linear-gradient(to bottom,transparent 0 35px,var(--line) 35px 36px);border-radius:8px}
+.axis{position:relative}.axis span{position:absolute;right:4px;font-size:11px;color:var(--mute);transform:translateY(-7px)}
+.blk{position:absolute;left:4px;right:4px;border-radius:8px;padding:4px 7px;font-size:12px;line-height:1.25;overflow:hidden;background:var(--sea2);border-left:4px solid var(--sea);transition:top .5s,height .5s}
+.blk b{display:block;font-weight:600}.blk.fx{background:var(--sand);border-left-color:#9a8a5e}
+.blk.bad{background:light-dark(#fde4dc,#4a2219);border-left-color:var(--coral);outline:2px solid var(--coral)}
+.blk.chg{box-shadow:0 0 0 2px var(--ok) inset}.blk .tag{position:absolute;right:5px;top:4px;font-size:10px;background:var(--ok);color:#fff;border-radius:6px;padding:0 5px}
+.rainb{position:absolute;left:0;right:0;background:repeating-linear-gradient(135deg,var(--rain) 0 6px,transparent 6px 12px);opacity:.9;border-radius:6px}
+.trav{position:absolute;left:50%;border-left:2px dotted var(--mute);font-size:10px;color:var(--mute)}
+.trav i{position:absolute;left:4px;top:50%;transform:translateY(-50%);white-space:nowrap;font-style:normal}
+.trace{max-height:300px;overflow:auto;font-size:13px;display:grid;gap:6px}
+.step{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;animation:in .3s ease}
+@keyframes in{from{opacity:0;transform:translateY(4px)}}
+.ag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.issues{font-size:13px;margin-top:10px}.issues li{color:var(--warn)}
+</style>
+<section class="band"><div class="wrap grid2">
+ <div class="card">
+  <h2>1 · Disruption signals</h2>
+  <p class="small" style="margin-top:-6px">Choose a scenario or set the signals by hand. All feeds are simulated (sandbox data).</p>
+  <div class="presets" id="presets"></div>
+  <div class="ctl"><label for="delay">Flight Watcher: inbound 6E 2134 delay <span id="delayv"></span></label><input type="range" id="delay" min="0" max="360" step="15" value="0"></div>
+  <div class="ctl"><label>Weather Agent: rain forecast</label><div class="row"><select id="rday"><option value="-1">No rain</option><option value="0">Day 1</option><option value="1">Day 2</option><option value="2">Day 3</option><option value="3">Day 4</option></select><select id="rwin"><option value="540-840">09:00–14:00</option><option value="780-1080">13:00–18:00</option><option value="1020-1260">17:00–21:00</option></select><input type="number" id="rprob" value="80" min="0" max="100" style="width:80px" aria-label="Rain probability"></div></div>
+  <div class="ctl"><label for="closeSel">Availability Agent: mark supplier unavailable</label><div class="row"><select id="closeSel" style="flex:1"></select><button id="closeBtn">Mark</button></div></div>
+  <div class="ctl"><label for="traffic">Traffic Agent: travel-time multiplier <span id="trafv"></span></label><input type="range" id="traffic" min="1" max="2" step="0.1" value="1"></div>
+  <div class="chips" id="sigchips"></div>
+  <div class="row" style="margin-top:14px"><button class="pri" id="run">Run agents</button><button id="undo">Undo</button><button id="reset">Reset</button></div>
+ </div>
+ <div class="card">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">2 · Live itinerary</h2><span class="small">Teal: activity · sand: fixed · red: conflict · green ring: changed by an agent · hatched: rain</span></div>
+  <div class="scroll" style="margin-top:12px"><div class="tl" id="tl"></div></div>
+  <ul class="issues" id="issues"></ul>
+ </div>
+</div></section>
+
+<style>
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}@media(max-width:980px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.pol label{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--mute)}
+td.num{text-align:right;white-space:nowrap}
+.q{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px}.q .row{margin-top:8px}
+.q .brief{background:var(--sand);border-radius:8px;padding:8px;margin-top:8px;white-space:pre-wrap}
+.pill{font-size:11px;border-radius:6px;padding:1px 6px;font-weight:600}.p-auto{background:#d3efe2;color:#145c3d}.p-hum{background:#fde4dc;color:#8a2e14}.p-rej{background:#e6e6e6;color:#444}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+ <div class="grid3">
+  <div class="card"><h2>3 · Agent trace</h2><div class="trace" id="trace"><p class="small">Run the agents to see each step.</p></div></div>
+  <div class="card pol"><h2>4 · Decision rights</h2>
+   <p class="small" style="margin-top:-6px">The operator decides what agents can do on their own.</p>
+   <label><input type="radio" name="auto" value="suggest"> Suggest only (human approves every change)</label>
+   <label><input type="radio" name="auto" value="bounded" checked> Bounded autonomy (auto within the limits below)</label>
+   <label><input type="radio" name="auto" value="full"> Full autonomy (human only for removals)</label>
+   <div class="ctl" style="margin-top:8px"><label for="lim">Auto-approve if the cost change to the traveller is within ₹</label><input type="number" id="lim" value="2000" step="500"></div>
+   <label><input type="checkbox" id="nrRule" checked> Escalate if a non-refundable booking would be cancelled</label>
+   <h3 style="margin-top:12px">Traveller profile</h3>
+   <div class="ctl"><label>Interests</label><div class="chips" id="ints"></div></div>
+   <div class="row"><select id="pace" aria-label="Pace"><option value="relaxed">Relaxed pace</option><option value="balanced" selected>Balanced pace</option><option value="packed">Packed pace</option></select><select id="lang" aria-label="Language"><option>English</option><option>Hindi</option><option>Hinglish</option></select><input type="number" id="pax" value="2" min="1" max="8" style="width:70px" aria-label="Travellers"></div>
+  </div>
+  <div class="card"><h2>5 · Human travel-agent console</h2><div id="queue"><p class="small">No escalations yet.</p></div></div>
+ </div>
+ <div class="grid2" style="margin-top:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+  <div class="card"><h2>6 · Before → after</h2><div class="scroll"><table id="diff"><thead><tr><th>Day</th><th>Before</th><th>After</th><th>Why</th><th>Cost change</th><th>Decision</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="card"><h2>7 · Supplier action queue</h2><p class="small" style="margin-top:-6px">Calls the agents would make to supplier APIs. This is a sandbox, so nothing is sent.</p><div class="scroll"><table id="sup"><thead><tr><th>Action</th><th>Supplier item</th><th>Day</th><th>Amount</th></tr></thead><tbody></tbody></table></div></div>
+ </div>
+</div></section>
+
+<style>
+.chat{display:flex;flex-direction:column;height:420px}.msgs{flex:1;overflow:auto;display:grid;gap:8px;align-content:start;padding:4px}
+.m{max-width:85%;padding:9px 12px;border-radius:12px;font-size:14px;white-space:pre-wrap}.m.u{justify-self:end;background:var(--sea);color:#fff}.m.a{background:var(--sea2)}.m.t{font-size:12px;color:var(--mute);background:transparent;padding:0 4px}
+.wa{background:light-dark(#e7f6e9,#1b3322);border-radius:12px;padding:12px;white-space:pre-wrap;font-size:14px;min-height:120px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+ <div class="card chat"><h2>8 · Concierge agent (LLM + tools)</h2>
+  <p class="small" style="margin:-6px 0 6px">You play the traveller. The agent reads and edits the live plan through tools, and the same decision rights apply. Try: "Day 3 is too packed, swap something for a spa."</p>
+  <div class="msgs" id="msgs"></div>
+  <form class="row" id="chatf" style="margin-top:8px"><input type="text" id="chatin" style="flex:1" placeholder="Message as the traveller…" autocomplete="off"><button class="pri" id="send">Send</button></form>
+ </div>
+ <div class="card"><h2>9 · Traveller notification</h2>
+  <p class="small" style="margin-top:-6px">The Communication Agent writes a WhatsApp-style update about the changes that went live, in the traveller's language.</p>
+  <div class="row" style="margin-bottom:10px"><button id="notify">Draft update</button><button id="copy">Copy</button></div>
+  <div class="wa" id="wa">No update drafted yet.</div>
+  <details style="margin-top:14px"><summary><b>Prompts & system instructions (for the appendix)</b></summary><pre id="prompts" style="white-space:pre-wrap;font-size:12px"></pre></details>
+ </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">10 · Audit log</h2><span class="small">Every agent and human action, with a timestamp</span></div>
+ <div class="scroll" style="max-height:280px;overflow:auto;margin-top:10px"><table id="audit"><thead><tr><th>Time</th><th>Actor</th><th>Event</th></tr></thead><tbody></tbody></table></div>
+ <p class="small">Sandbox data only: the activities, prices, hours and travel times are illustrative and do not come from live supplier feeds. "Agent minutes saved" assumes 15 minutes of manual desk work for each change made automatically.</p>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=m=>{m=Math.round(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const pm=s=>{const [h,m]=String(s).split(':').map(Number);return h*60+(m||0)};
+const inr=n=>(n<0?'−':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const clone=o=>JSON.parse(JSON.stringify(o));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const DAYS=['Fri 18 Dec','Sat 19 Dec','Sun 20 Dec','Mon 21 Dec'];
+const TT={NP:30,NO:45,NS:110,ND:140,NV:60,PO:20,PS:80,PD:100,PV:40,OS:85,OD:85,OV:45,SD:120,SV:50,DV:100};
+const tt=(a,b)=>a===b?15:(TT[a+b]||TT[b+a]||60);
+const T=(h)=>pm(h);
+// catalogue: id,name,zone,indoor,duration,open,close,price/person,tags,nonRefundable,supplier
+const A=[
+ ['FIN','Flight 6E 2134 DEL→GOI lands','V',1,30,0,1440,0,[],0,'Airline',1],
+ ['HOT','Hotel check-in, Candolim','N',1,45,720,1439,0,[],0,'Hotel',2],
+ ['FOUT','Airport report, 6E 2135 departs 17:30','V',1,120,0,1440,0,[],0,'Airline',1],
+ ['a1','Baga beach water sports','N',0,150,T('9:00'),T('18:00'),1800,['beach','adventure'],0,'Baga Watersports Co.'],
+ ['a2','Fort Aguada sunset point','N',0,90,T('9:30'),T('18:30'),150,['heritage','views'],0,'ASI ticketing'],
+ ['a3','Mandovi sunset cruise','P',0,90,T('17:00'),T('20:00'),600,['cruise','views','music'],0,'Mandovi Cruises'],
+ ['a4','Old Goa churches guided tour','O',1,120,T('9:00'),T('18:30'),500,['heritage','culture'],0,'Heritage Guides Goa'],
+ ['a5','Fontainhas heritage walk','P',0,120,T('8:00'),T('19:00'),700,['heritage','culture','food'],0,'Latin Quarter Walks'],
+ ['a6','Dudhsagar falls jeep safari','D',0,360,T('7:00'),T('17:00'),2600,['nature','adventure'],1,'Collem Jeep Assn.'],
+ ['a7','Spice plantation lunch tour','O',0,180,T('9:00'),T('16:30'),1400,['nature','food','culture'],0,'Sahakari Spice Farm'],
+ ['a8','Museum of Goa (MOG)','N',1,120,T('10:00'),T('18:00'),300,['art','culture'],0,'MOG Pilerne'],
+ ['a9','Houses of Goa museum','N',1,90,T('10:00'),T('19:30'),100,['heritage','art'],0,'Houses of Goa'],
+ ['a10','Goan cooking class','N',1,180,T('10:00'),T('20:00'),2200,['food','culture'],0,'Casa Cozinha'],
+ ['a11','Ayurveda spa session','N',1,120,T('9:00'),T('21:00'),3000,['wellness'],0,'Sukha Spa'],
+ ['a12','Casino cruise evening','P',1,180,T('18:00'),T('23:59'),3500,['cruise','nightlife','music'],0,'River Casino'],
+ ['a13','Palolem beach kayaking','S',0,180,T('8:00'),T('17:30'),1200,['beach','adventure','nature'],0,'Palolem Paddlers'],
+ ['a14','Chapora fort walk','N',0,75,T('9:00'),T('18:00'),0,['views','heritage'],0,'Open site'],
+ ['a16','Mall de Goa + 7D cinema','N',1,150,T('10:00'),T('22:00'),800,['shopping','family'],0,'Mall de Goa'],
+ ['a17','Goa Chitra ethnographic museum','S',1,120,T('9:30'),T('18:00'),300,['heritage','culture','art'],0,'Goa Chitra'],
+ ['a18','Grande Island scuba dive','V',0,300,T('8:00'),T('15:00'),4500,['adventure','beach'],1,'Grande Divers'],
+ ['a19','Salim Ali bird sanctuary','P',0,120,T('6:30'),T('18:00'),400,['nature'],0,'Chorao Ferry Desk'],
+ ['a20','Indoor adventure park','N',1,120,T('10:00'),T('21:00'),900,['adventure','family'],0,'Funzone Porvorim'],
+ ['a21','Goan dinner + live fado','P',1,120,T('19:00'),T('23:30'),1500,['food','music','nightlife'],0,'Casa Fado']
+].map(r=>({id:r[0],n:r[1],z:r[2],in:!!r[3],d:r[4],o:r[5],c:r[6],p:r[7],t:r[8],nr:!!r[9],sup:r[10],fixed:r[11]===1,lock:r[11]===2}));
+const act=id=>A.find(a=>a.id===id);
+const BASE=[
+ {items:[{u:'i1',a:'FIN',s:T('11:30')},{u:'i2',a:'HOT',s:T('13:00')},{u:'i3',a:'a2',s:T('16:30')},{u:'i4',a:'a21',s:T('20:00')}]},
+ {items:[{u:'i5',a:'a6',s:T('9:30')},{u:'i6',a:'a3',s:T('18:00')}]},
+ {items:[{u:'i7',a:'a1',s:T('9:30')},{u:'i8',a:'a4',s:T('13:30')},{u:'i9',a:'a5',s:T('16:30')}]},
+ {items:[{u:'i10',a:'a16',s:T('10:30')},{u:'i11',a:'FOUT',s:T('15:30')}]}];
+const INTS=['beach','heritage','food','adventure','nature','culture','views','nightlife','wellness','shopping','family','art','cruise','music'];
+const PACE={relaxed:{max:2,end:T('21:30')},balanced:{max:3,end:T('23:00')},packed:{max:4,end:T('23:30')}};
+const blankSig=()=>({delay:0,rain:{},closed:{},traffic:1,price:{}});
+let S=blankSig(),plan=clone(BASE),hist=[],queue=[],changes=[],sup=[],audit=[],chat=[],uidN=100;
+let K={det:0,auto:0,hum:0,cost:0};
+let prefs={ints:['beach','heritage','food','adventure']};
+const P=()=>({mode:($$('input[name=auto]').find(r=>r.checked)||{}).value||'bounded',lim:+$('#lim').value||0,nr:$('#nrRule').checked,pace:$('#pace').value,pax:Math.max(1,+$('#pax').value||2),lang:$('#lang').value,ints:prefs.ints});
+const price=a=>Math.round(a.p*(S.price[a.id]||1));
+
+/* ---------- constraint engine ---------- */
+function pack(day,di){
+ const key=x=>x.a==='FIN'?-2:x.a==='HOT'?-1:x.a==='FOUT'?1e9:x.s;
+ const items=day.items.slice().sort((x,y)=>key(x)-key(y)),out=[];
+ let cur=di===0?null:T('7:00'),zone=di===0?null:'N';
+ for(const it of items){const a=act(it.a);let s=it.s;if(a.id==='FIN')s=it.s+S.delay;
+  const travel=zone?Math.round(tt(zone,a.z)*S.traffic):0;const earliest=cur==null?s:cur+travel;
+  if(!a.fixed)s=Math.max(s,earliest,a.o);
+  out.push({u:it.u,a,s,e:s+a.d,travel,earliest});cur=s+a.d;zone=a.z}
+ return out}
+function issues(sl,di){
+ const r=[],pr=PACE[P().pace];let n=0;
+ sl.forEach((x,k)=>{const a=x.a,prev=sl.slice(0,k).reverse().find(y=>!y.a.fixed&&!y.a.lock);
+  if(a.fixed){if(x.earliest>x.s+1)r.push({u:prev?prev.u:x.u,k:'flight',msg:`Can't reach "${a.n}" by ${hm(x.s)} (earliest ${hm(x.earliest)})`});return}
+  if(a.lock)return;n++;
+  if((S.closed[di]||[]).includes(a.id))r.push({u:x.u,k:'closed',msg:`${a.n}: supplier reports unavailable`});
+  if(x.e>a.c)r.push({u:x.u,k:'hours',msg:`${a.n} would end ${hm(x.e)}, after closing at ${hm(a.c)}`});
+  const rn=S.rain[di];if(rn&&!a.in&&rn.p>=60&&x.s<rn.to&&x.e>rn.from)r.push({u:x.u,k:'rain',msg:`${a.n} is outdoors during ${rn.p}% rain (${hm(rn.from)}–${hm(rn.to)})`});
+  if(x.e>pr.end)r.push({u:x.u,k:'late',msg:`${a.n} runs to ${hm(x.e)}, later than the ${P().pace} pace allows`});
+  if(n>pr.max)r.push({u:x.u,k:'load',msg:`More than ${pr.max} activities in a day for a ${P().pace} pace`})});
+ return r}
+const analyze=p=>p.map((d,di)=>{const sl=pack(d,di);return{sl,is:issues(sl,di)}});
+const count=p=>analyze(p).reduce((t,d)=>t+d.is.length,0);
+const where=(p,u)=>{for(let di=0;di<p.length;di++){const i=p[di].items.findIndex(x=>x.u===u);if(i>=0)return[di,i]}return[-1,-1]};
+const used=p=>new Set(p.flatMap(d=>d.items.map(x=>x.a)));
+function applyOp(p,op){const q=clone(p);
+ if(op.kind==='add'){q[op.to].items.push({u:op.u,a:op.na,s:op.s});return q}
+ const[di,i]=where(q,op.u);if(di<0)return q;
+ if(op.kind==='shift')q[di].items[i].s=op.s;
+ if(op.kind==='move'){const it=q[di].items.splice(i,1)[0];it.s=op.s;q[op.to].items.push(it)}
+ if(op.kind==='replace'){q[di].items[i].a=op.na;if(op.s!=null)q[di].items[i].s=op.s}
+ if(op.kind==='drop')q[di].items.splice(i,1);
+ return q}
+function costOf(op,p){const pax=P().pax;const[di,i]=op.kind==='add'?[op.to,-1]:where(p,op.u);const old=i>=0?act(p[di].items[i].a):null;
+ let delta=0,loss=0;
+ if(op.kind==='replace'){delta=(price(act(op.na))-price(old))*pax;if(old.nr)loss=price(old)*pax}
+ if(op.kind==='drop'){delta=-price(old)*pax;if(old.nr)loss=price(old)*pax}
+ if(op.kind==='add')delta=price(act(op.na))*pax;
+ if(op.kind==='move'&&old.nr&&(S.closed[di]||[]).includes(old.id))loss=0;
+ return{delta,loss,day:di,old}}
+
+/* ---------- re-planner agent ---------- */
+function score(a,old){const pr=P();const ov=a.t.filter(t=>old.t.includes(t)).length,pi=a.t.filter(t=>pr.ints.includes(t)).length;return ov*3+pi*2-Math.abs(a.p-old.p)/1500}
+function solve(p,di,iss){
+ const[,i]=where(p,iss.u);const it=p[di].items[i],a=act(it.a);if(a.fixed||a.lock)return null;
+ const base=count(p),cands=[],rn=S.rain[di];
+ if(iss.k==='rain'&&rn){cands.push({kind:'shift',u:it.u,s:rn.to,q:30,why:'moved after the rain window'});if(rn.from-a.d>=a.o)cands.push({kind:'shift',u:it.u,s:rn.from-a.d,q:30,why:'moved before the rain window'})}
+ if(['hours','late','flight'].includes(iss.k))cands.push({kind:'shift',u:it.u,s:a.o,q:28,why:'moved to the opening slot'});
+ for(let d=0;d<p.length;d++){if(d===di||(S.closed[d]||[]).includes(a.id))continue;for(const s of[a.o,T('10:00'),T('14:00'),T('17:00')])cands.push({kind:'move',u:it.u,to:d,s,q:20-Math.abs(d-di),why:`moved to Day ${d+1}, same experience kept`})}
+ const u=used(p);
+ for(const b of A){if(b.fixed||b.lock||u.has(b.id)||(S.closed[di]||[]).includes(b.id))continue;if(rn&&!b.in&&rn.p>=60&&iss.k==='rain')continue;
+  const sc=score(b,a);if(sc<1)continue;cands.push({kind:'replace',u:it.u,na:b.id,s:it.s,q:5+sc,why:`swapped for a similar ${b.in?'indoor ':''}option (${b.t.filter(t=>a.t.includes(t)||P().ints.includes(t)).join(', ')||'fits profile'})`})}
+ let best=null;
+ for(const c of cands){const n=count(applyOp(p,c));if(n>=base)continue;const val=(base-n)*50+c.q;if(!best||val>best.val)best={...c,val}}
+ return best||{kind:'drop',u:it.u,q:0,why:'no feasible fix found: suggest removing it with a refund'}}
+function needsHuman(op,c){const pr=P();if(op.kind==='drop')return'removal needs human sign-off';if(pr.mode==='suggest')return'policy: suggest-only mode';if(pr.mode==='full')return'';
+ if(Math.abs(c.delta)>pr.lim)return`cost change ${inr(c.delta)} is over the ${inr(pr.lim)} limit`;if(pr.nr&&c.loss>0)return`non-refundable loss of ${inr(c.loss)}`;return''}
+const effS=(p,u)=>{for(const d of analyze(p)){const x=d.sl.find(y=>y.u===u);if(x)return x.s}return null};
+function desc(op,p){const[di,i]=op.kind==='add'?[op.to,-1]:where(p,op.u);const it=i>=0?p[di].items[i]:null,a=it?act(it.a):null;
+ const ns=effS(applyOp(p,op),op.u);if(op.kind==='shift'||op.kind==='move'||op.kind==='add')op={...op,s:ns??op.s};if(it)it.s=effS(p,op.u)??it.s;
+ if(op.kind==='shift')return[`${a.n} @ ${hm(it.s)}`,`${a.n} @ ${hm(op.s)}`];
+ if(op.kind==='move')return[`Day ${di+1}: ${a.n}`,`Day ${op.to+1}: ${a.n} @ ${hm(op.s)}`];
+ if(op.kind==='replace')return[a.n,act(op.na).n];if(op.kind==='drop')return[a.n,'— removed —'];
+ return['—',`${act(op.na).n} @ ${hm(op.s)}`]}
+function supplierCalls(op,p,c){const[di,i]=op.kind==='add'?[op.to,-1]:where(p,op.u);const a=i>=0?act(p[di].items[i].a):null,pax=P().pax,r=[];
+ if(op.kind==='replace'||op.kind==='drop')r.push(['CANCEL',a,di,a.nr?0:price(a)*pax]);
+ if(op.kind==='replace'||op.kind==='add')r.push(['BOOK',act(op.na),op.kind==='add'?op.to:di,-price(act(op.na))*pax]);
+ if(op.kind==='move')r.push(['AMEND date',a,op.to,0]);if(op.kind==='shift')r.push(['AMEND slot',a,di,0]);
+ r.forEach(x=>sup.unshift({act:x[0],n:x[1].n,sup:x[1].sup,day:x[2],amt:x[3]}))}
+function commit(op,src,why){const c=costOf(op,plan);const[b,a]=desc(op,plan);const h=needsHuman(op,c);
+ const rec={id:'c'+(++uidN),op,before:b,after:a,why,day:c.day,delta:c.delta,loss:c.loss,src,status:h?'pending':'auto',reason:h};
+ changes.unshift(rec);
+ if(h){queue.unshift(rec);K.hum++;log('Policy Gate',`Escalated: ${a} (${h})`)}
+ else{supplierCalls(op,plan,c);plan=applyOp(plan,op);K.auto++;K.cost+=c.delta;log('Policy Gate',`Auto-approved: ${b} → ${a}`)}
+ return rec}
+function log(who,ev){audit.unshift({t:new Date().toLocaleTimeString('en-IN',{hour12:false}),who,ev})}
+const COL={'Flight Watcher':'#3a6ea5','Weather Agent':'#5a7d9a','Availability Agent':'#8a6d3b','Traffic Agent':'#6b5b95','Constraint Engine':'#a2442a','Re-planner':'#0f6e74','Policy Gate':'#c4521f','Human':'#444','Concierge':'#1c8a5a','Comms Agent':'#1c8a5a','Price Agent':'#9a6a1a'};
+async function tr(who,txt){log(who,txt);const el=$('#trace');if(el.querySelector('p'))el.innerHTML='';el.insertAdjacentHTML('beforeend',`<div class="step"><span class="ag" style="background:${COL[who]||'#555'}">${esc(who)}</span><span>${esc(txt)}</span></div>`);el.scrollTop=el.scrollHeight;await sleep(220)}
+async function run(){
+ $('#run').disabled=true;$('#trace').innerHTML='';hist.push(clone(plan));
+ await tr('Flight Watcher',S.delay?`6E 2134 lands ${S.delay} min late (${hm(T('11:30')+S.delay)})`:'Inbound and outbound flights on time');
+ const rd=Object.entries(S.rain);await tr('Weather Agent',rd.length?rd.map(([d,r])=>`Day ${+d+1}: ${r.p}% rain ${hm(r.from)}–${hm(r.to)}`).join('; '):'No significant rain forecast');
+ const cl=Object.entries(S.closed).filter(([,v])=>v.length);await tr('Availability Agent',cl.length?cl.map(([d,v])=>`Day ${+d+1}: ${v.map(id=>act(id).n).join(', ')} unavailable`).join('; '):'All bookings confirmed by suppliers');
+ await tr('Traffic Agent',S.traffic>1?`Travel times ×${S.traffic} (festive-season congestion)`:'Normal traffic');
+ if(Object.keys(S.price).length)await tr('Price Agent',Object.entries(S.price).map(([id,m])=>`${act(id).n} price ×${m}`).join('; '));
+ let an=analyze(plan),all=an.flatMap((d,di)=>d.is.map(x=>({...x,di})));K.det+=all.length;
+ await tr('Constraint Engine',all.length?`${all.length} conflict(s): `+all.map(x=>`D${x.di+1} ${x.k}`).join(', '):'Plan is feasible, nothing to do');
+ const skip=new Set(queue.filter(q=>q.status==='pending').map(q=>q.op.u));
+ for(let pass=0;pass<14;pass++){an=analyze(plan);let hit=null;
+  an.forEach((d,di)=>d.is.forEach(x=>{if(!hit&&!skip.has(x.u))hit={...x,di}}));if(!hit)break;
+  await tr('Re-planner',`Working on D${hit.di+1}: ${hit.msg}`);
+  const op=solve(plan,hit.di,hit);if(!op){skip.add(hit.u);continue}
+  const rec=commit(op,'Re-planner',op.why);await tr('Re-planner',`Proposed ${op.kind}: ${rec.before} → ${rec.after} (${op.why})`);
+  await tr('Policy Gate',rec.status==='auto'?`Within decision rights, applied (${inr(rec.delta)})`:`Escalated to a human: ${rec.reason}`);
+  if(rec.status!=='auto')skip.add(op.u);render()}
+ const left=count(plan);await tr('Constraint Engine',left?`${left} conflict(s) waiting for a human decision`:'All conflicts resolved, itinerary feasible');
+ $('#run').disabled=false;render()}
+
+/* ---------- render ---------- */
+const PX=.55,T0=T('7:00');
+function render(){
+ const an=analyze(plan),bad=new Set(an.flatMap(d=>d.is.map(x=>x.u)));
+ const baseAct={};BASE.forEach((d,di)=>d.items.forEach(x=>baseAct[x.u]=x.a+'|'+di));
+ let h=`<div><div class="dayh">&nbsp;<small>&nbsp;</small></div><div class="axis" style="height:${(T('23:30')-T0)*PX}px">`;
+ for(let m=T0;m<=T('23:00');m+=60)h+=`<span style="top:${(m-T0)*PX}px">${hm(m)}</span>`;h+='</div></div>';
+ an.forEach((d,di)=>{h+=`<div><div class="dayh">Day ${di+1}<small>${DAYS[di]}</small></div><div class="col" style="height:${(T('23:30')-T0)*PX}px">`;
+  const rn=S.rain[di];if(rn)h+=`<div class="rainb" style="top:${(rn.from-T0)*PX}px;height:${(rn.to-rn.from)*PX}px" title="Rain ${rn.p}%"></div>`;
+  d.sl.forEach(x=>{if(x.travel&&x.s-x.travel>=T0)h+=`<div class="trav" style="top:${(x.s-x.travel-T0)*PX}px;height:${x.travel*PX}px"><i>${x.travel}m</i></div>`;
+   const top=Math.max(0,(x.s-T0)*PX),ht=Math.max(24,x.a.d*PX),chg=baseAct[x.u]!==x.a.id+'|'+di&&!x.a.fixed;
+   h+=`<div class="blk ${x.a.fixed||x.a.lock?'fx':''} ${bad.has(x.u)?'bad':''} ${chg?'chg':''}" style="top:${top}px;height:${ht}px" title="${esc(x.a.n)} · ${x.u}">${chg?'<span class="tag">agent</span>':''}<b>${esc(x.a.n)}</b>${hm(x.s)}–${hm(x.e)}${x.a.p?' · '+inr(price(x.a)):''}</div>`});
+  h+='</div></div>'});
+ $('#tl').innerHTML=h;
+ const all=an.flatMap((d,di)=>d.is.map(x=>`<li>Day ${di+1}: ${esc(x.msg)}</li>`));$('#issues').innerHTML=all.length?all.join(''):'<li style="color:var(--ok)">No conflicts. The itinerary is feasible.</li>';
+ const tot=plan.flatMap(d=>d.items).reduce((t,x)=>t+price(act(x.a))*P().pax,0);
+ $('#kpis').innerHTML=[[K.det,'disruptions detected'],[K.auto,'auto-resolved'],[K.hum,'sent to a human'],[inr(K.cost),'net cost change'],[K.auto*15+' min','agent minutes saved'],[inr(tot),'live package activities']].map(k=>`<div class="kpi"><b>${esc(k[0])}</b><span>${k[1]}</span></div>`).join('');
+ $('#diff tbody').innerHTML=changes.map(c=>`<tr><td>D${c.day+1}</td><td>${esc(c.before)}</td><td>${esc(c.after)}</td><td>${esc(c.why)}<div class="small">${esc(c.src)}</div></td><td class="num">${inr(c.delta)}${c.loss?`<div class="small">loss ${inr(c.loss)}</div>`:''}</td><td><span class="pill ${c.status==='auto'||c.status==='approved'?'p-auto':c.status==='pending'?'p-hum':'p-rej'}">${c.status}</span></td></tr>`).join('')||'<tr><td colspan="6" class="small">No changes yet.</td></tr>';
+ $('#sup tbody').innerHTML=sup.map(s=>`<tr><td><b>${esc(s.act)}</b></td><td>${esc(s.n)}<div class="small">${esc(s.sup)}</div></td><td>D${s.day+1}</td><td class="num">${s.amt?(s.amt>0?'refund ':'charge ')+inr(Math.abs(s.amt)):'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="small">No supplier calls yet.</td></tr>';
+ const pend=queue.filter(q=>q.status==='pending');
+ $('#queue').innerHTML=pend.length?pend.map(q=>`<div class="q"><b>D${q.day+1}: ${esc(q.before)} → ${esc(q.after)}</b><div class="small">Why held: ${esc(q.reason)} · cost ${inr(q.delta)}${q.loss?' · loss '+inr(q.loss):''}</div>${q.brief?`<div class="brief">${esc(q.brief)}</div>`:''}<div class="row"><button class="pri" data-ap="${q.id}">Approve</button><button data-rj="${q.id}">Reject</button><button data-br="${q.id}">${sample?'AI brief':'Brief'}</button></div></div>`).join(''):'<p class="small">No escalations waiting.</p>';
+ $('#audit tbody').innerHTML=audit.map(a=>`<tr><td style="white-space:nowrap">${esc(a.t)}</td><td><span class="ag" style="background:${COL[a.who]||'#555'}">${esc(a.who)}</span></td><td>${esc(a.ev)}</td></tr>`).join('');
+ $('#delayv').textContent=S.delay+' min';$('#trafv').textContent='×'+S.traffic;
+ const chips=[];if(S.delay)chips.push(`Flight +${S.delay}m`);Object.entries(S.rain).forEach(([d,r])=>chips.push(`Rain D${+d+1} ${r.p}%`));Object.entries(S.closed).forEach(([d,v])=>v.forEach(id=>chips.push(`<button class="chip sig" data-unc="${d}|${id}" style="min-height:0">✕ D${+d+1} ${esc(act(id).n)}</button>`)));if(S.traffic>1)chips.push('Traffic ×'+S.traffic);Object.keys(S.price).forEach(id=>chips.push(`${esc(act(id).n)} price ×${S.price[id]}`));
+ $('#sigchips').innerHTML=chips.map(c=>c.startsWith('<button')?c:`<span class="chip sig">${c}</span>`).join('');
+ $('#closeSel').innerHTML=plan.flatMap((d,di)=>d.items.filter(x=>!act(x.a).fixed&&!act(x.a).lock).map(x=>`<option value="${di}|${x.a}">Day ${di+1}: ${esc(act(x.a).n)}</option>`)).join('');
+ $('#ints').innerHTML=INTS.map(t=>`<button class="chip ${prefs.ints.includes(t)?'on':''}" data-int="${t}" style="min-height:0">${t}</button>`).join('');
+ $('#msgs').innerHTML=chat.map(m=>`<div class="m ${m.r}">${esc(m.c)}</div>`).join('');$('#msgs').scrollTop=1e6}
+
+/* ---------- human console ---------- */
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.ap||t.dataset.rj){const q=queue.find(x=>x.id===(t.dataset.ap||t.dataset.rj));if(!q)return;hist.push(clone(plan));
+  if(t.dataset.ap){const c=costOf(q.op,plan);supplierCalls(q.op,plan,c);plan=applyOp(plan,q.op);q.status='approved';K.cost+=c.delta;log('Human',`Travel agent approved: ${q.before} → ${q.after}`)}
+  else{q.status='rejected';log('Human',`Travel agent rejected: ${q.before} → ${q.after}`)}render()}
+ if(t.dataset.br){const q=queue.find(x=>x.id===t.dataset.br);t.disabled=true;q.brief=await brief(q);render()}
+ if(t.dataset.int){const i=prefs.ints.indexOf(t.dataset.int);i>=0?prefs.ints.splice(i,1):prefs.ints.push(t.dataset.int);render()}
+ if(t.dataset.unc){const[d,id]=t.dataset.unc.split('|');S.closed[d]=(S.closed[d]||[]).filter(x=>x!==id);render()}
+ if(t.dataset.pre){applyPreset(t.dataset.pre)}});
+
+/* ---------- LLM layer ---------- */
+let sample=null;
+const PROMPTS={
+comms:`You are the Communication Agent for a travel company's holiday-package desk.
+Write a short WhatsApp update to the traveller about changes our agents made to their booked Goa trip.
+Rules: write in {LANG}; warm and clear; one line per change, with the day and the new time; say why in plain words (weather, flight delay, supplier closure); state any cost change honestly; mention that items still waiting for approval are being reviewed by their travel agent; never invent changes, prices or activities; under 120 words; no emojis except one at most.
+DATA (JSON): {DATA}`,
+brief:`You are an assistant to a human travel agent. Write a 4-line decision brief for one escalated itinerary change.
+Line 1: what the system proposes. Line 2: why it was escalated (policy). Line 3: traveller impact (cost, refund loss, experience fit with their interests). Line 4: recommendation (approve / reject / call traveller) with one reason.
+Use only the data given. DATA (JSON): {DATA}`,
+concierge:`You are the Concierge Agent for a booked Goa holiday package (2026-12-18 to 21). You talk to the traveller.
+Use tools to read the live itinerary and catalogue and to make changes. Only use activity ids from search_activities. Times are HH:MM.
+Every change you make passes a policy gate. If a tool returns status "escalated", tell the traveller honestly that a human travel agent will confirm it; never claim it is done.
+Check get_itinerary after changes and mention any conflicts. Be concise (under 90 words), friendly, and reply in {LANG}.
+Traveller profile: {PROFILE}
+Conversation so far:
+{CONVO}
+Reply to the traveller's last message.`};
+$('#prompts').textContent=Object.entries(PROMPTS).map(([k,v])=>`### ${k}\n${v}`).join('\n\n')+'\n\n### Re-planner (deterministic, no LLM)\nSearch order: shift within the day → move to another day → swap for a similar catalogue item (score = 3×tag overlap + 2×interest match − |price gap|/1500) → otherwise propose removal. A candidate is accepted only if it lowers the total number of conflicts. Every operation passes the Policy Gate (autonomy mode, ₹ limit, non-refundable rule).';
+function setMode(){$('#mode').textContent=sample?'LLM agents live (Claude): Concierge, Comms and Brief agents active':'LLM not available in this view: the deterministic agents still run fully; open the published artifact on claude.ai for the LLM agents';$('#send').disabled=!sample;$('#chatin').disabled=!sample;if(!sample&&!chat.length){chat.push({r:'t',c:'The Concierge needs the LLM connection (open on claude.ai).'});render()}}
+try{if(window.claude&&claude.use)claude.use('sample').then(s=>{sample=s;setMode();render()}).catch(()=>setMode());else setMode()}catch(_){setMode()}
+setTimeout(()=>{if(!sample)setMode()},10500);
+const liveChanges=()=>changes.map(c=>({day:c.day+1,before:c.before,after:c.after,why:c.why,cost_change_inr:c.delta,status:c.status}));
+async function brief(q){const data={proposal:`${q.before} → ${q.after}`,day:q.day+1,why_proposed:q.why,held_because:q.reason,cost_change_inr:q.delta,non_refundable_loss_inr:q.loss,traveller_interests:P().ints,pax:P().pax};
+ if(!sample)return`Proposal: ${data.proposal}\nHeld: ${q.reason}\nImpact: ${inr(q.delta)} change${q.loss?`, ${inr(q.loss)} non-refundable loss`:''}\nRecommendation: call the traveller before approving. (Template mode, no LLM)`;
+ try{const r=await sample(PROMPTS.brief.replace('{DATA}',JSON.stringify(data)),{modelTier:'quick'});log('Comms Agent','Escalation brief drafted for travel agent');return r.text.trim()}catch(err){return'Brief unavailable: '+(err.message||err.code)}}
+$('#notify').onclick=async()=>{const data={traveller_language:P().lang,changes:liveChanges(),signals:{flight_delay_min:S.delay,rain:S.rain,traffic:S.traffic}};
+ if(!changes.length){$('#wa').textContent='No changes yet. Run the agents first.';return}
+ if(!sample){$('#wa').textContent='Hi! Some updates to your Goa trip:\n'+changes.filter(c=>c.status!=='rejected').map(c=>`• Day ${c.day+1}: ${c.after} (${c.why})${c.status==='pending'?' (being confirmed by your travel agent)':''}`).join('\n')+'\n\n(Template mode, no LLM)';return}
+ $('#notify').disabled=true;$('#wa').textContent='Writing…';
+ try{await sample(PROMPTS.comms.replace('{LANG}',P().lang).replace('{DATA}',JSON.stringify(data)),{modelTier:'quick',onText:({text})=>{$('#wa').textContent=text}});log('Comms Agent',`Traveller update drafted in ${P().lang}`)}catch(err){$('#wa').textContent='Could not draft: '+(err.message||err.code)}
+ $('#notify').disabled=false;render()};
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wa').textContent);$('#copy').textContent='Copied'}catch(_){$('#copy').textContent='Select & copy'}setTimeout(()=>$('#copy').textContent='Copy',1500)};
+function compact(){return analyze(plan).map((d,di)=>({day:di+1,date:DAYS[di],items:d.sl.map(x=>({uid:x.u,id:x.a.id,name:x.a.n,start:hm(x.s),end:hm(x.e),fixed:x.a.fixed||x.a.lock})),conflicts:d.is.map(i=>i.msg)}))}
+const TOOLS=[
+ {name:'get_itinerary',description:'Live itinerary with uids, times and any conflicts',inputSchema:{type:'object',properties:{}},execute:()=>compact()},
+ {name:'search_activities',description:'Search the bookable catalogue. Optional tag (e.g. wellness, food, beach) and indoor_only.',inputSchema:{type:'object',properties:{tag:{type:'string'},indoor_only:{type:'boolean'}}},execute:({tag,indoor_only}={})=>{const u=used(plan);return A.filter(a=>!a.fixed&&!a.lock&&!u.has(a.id)&&(!tag||a.t.includes(String(tag).toLowerCase()))&&(!indoor_only||a.in)).map(a=>({id:a.id,name:a.n,indoor:a.in,duration_min:a.d,opens:hm(a.o),closes:hm(a.c),price_per_person:price(a),tags:a.t}))}},
+ {name:'replace_activity',description:'Replace an itinerary item (uid) with a catalogue activity id',inputSchema:{type:'object',properties:{uid:{type:'string'},activity_id:{type:'string'}},required:['uid','activity_id']},execute:({uid,activity_id})=>gate({kind:'replace',u:uid,na:activity_id,s:null},'swapped at traveller request')},
+ {name:'move_activity',description:'Move an item to a day (1-4) and start time HH:MM',inputSchema:{type:'object',properties:{uid:{type:'string'},day:{type:'integer'},start:{type:'string'}},required:['uid','day','start']},execute:({uid,day,start})=>gate({kind:'move',u:uid,to:day-1,s:pm(start)},'moved at traveller request')},
+ {name:'add_activity',description:'Add a catalogue activity to a day (1-4) at HH:MM',inputSchema:{type:'object',properties:{activity_id:{type:'string'},day:{type:'integer'},start:{type:'string'}},required:['activity_id','day','start']},execute:({activity_id,day,start})=>gate({kind:'add',u:'i'+(++uidN),na:activity_id,to:day-1,s:pm(start)},'added at traveller request')},
+ {name:'remove_activity',description:'Remove an item (uid). Always escalated to a human.',inputSchema:{type:'object',properties:{uid:{type:'string'}},required:['uid']},execute:({uid})=>gate({kind:'drop',u:uid},'removal requested by traveller')}];
+function gate(op,why){
+ if(op.na&&!act(op.na))throw new Error('Unknown activity id');
+ if(op.kind!=='add'&&where(plan,op.u)[0]<0)throw new Error('Unknown uid');
+ if(op.to!=null&&(op.to<0||op.to>3))throw new Error('Day must be 1-4');
+ const tgt=op.kind==='add'?act(op.na):act(plan[where(plan,op.u)[0]].items[where(plan,op.u)[1]].a);if(op.kind!=='add'&&(tgt.fixed||tgt.lock))throw new Error('Fixed items (flights, hotel) cannot be changed by the concierge');
+ hist.push(clone(plan));const rec=commit(op,'Concierge',why);log('Concierge',`Tool call ${op.kind} → ${rec.status}`);render();
+ return{status:rec.status==='auto'?'applied':'escalated',reason:rec.reason||'within policy',cost_change_inr:rec.delta,conflicts_now:count(plan)}}
+$('#chatf').onsubmit=async e=>{e.preventDefault();const v=$('#chatin').value.trim();if(!v||!sample)return;chat.push({r:'u',c:v});$('#chatin').value='';const pending={r:'a',c:'…'};chat.push(pending);render();$('#send').disabled=true;
+ const convo=chat.filter(m=>m.r!=='t'&&m!==pending).map(m=>(m.r==='u'?'Traveller: ':'Concierge: ')+m.c).join('\n');
+ const pr=P();const prompt=PROMPTS.concierge.replace('{LANG}',pr.lang).replace('{PROFILE}',JSON.stringify({interests:pr.ints,pace:pr.pace,pax:pr.pax})).replace('{CONVO}',convo);
+ try{const r=await sample(prompt,{tools:TOOLS,cache:false,onText:({text})=>{pending.c=text;$('#msgs').lastElementChild&&($('#msgs').lastElementChild.textContent=text)}});pending.c=r.text.trim()||'Done.'}
+ catch(err){pending.c=err.code==='rate_limited'?'Too many requests. Wait a moment and try again.':'Concierge error: '+(err.message||err.code)}
+ $('#send').disabled=false;render()};
+
+/* ---------- controls ---------- */
+const PRE={
+ 'Flight delayed 4h':()=>{S.delay=240},
+ 'Rain on Day 3':()=>{S.rain={2:{from:540,to:840,p:80}}},
+ 'Dudhsagar closed':()=>{S.closed={1:['a6']}},
+ 'Cruise sold out':()=>{S.closed={1:['a3']}},
+ 'Festive chaos (all)':()=>{S.delay=240;S.rain={2:{from:540,to:840,p:80}};S.closed={1:['a6','a3']};S.traffic=1.3;S.price={a12:1.3}}};
+$('#presets').innerHTML=Object.keys(PRE).map(k=>`<button data-pre="${esc(k)}">${esc(k)}</button>`).join('');
+function syncCtl(){$('#delay').value=S.delay;$('#traffic').value=S.traffic;const r=Object.entries(S.rain)[0];$('#rday').value=r?r[0]:'-1';if(r){$('#rwin').value=r[1].from+'-'+r[1].to;$('#rprob').value=r[1].p}}
+function applyPreset(k){S=blankSig();PRE[k]();syncCtl();log('Operator',`Scenario loaded: ${k}`);render()}
+$('#delay').oninput=e=>{S.delay=+e.target.value;render()};$('#traffic').oninput=e=>{S.traffic=+e.target.value;render()};
+const setRain=()=>{const d=+$('#rday').value;S.rain={};if(d>=0){const[f,t]=$('#rwin').value.split('-').map(Number);S.rain[d]={from:f,to:t,p:Math.min(100,Math.max(0,+$('#rprob').value||0))}}render()};
+$('#rday').onchange=setRain;$('#rwin').onchange=setRain;$('#rprob').onchange=setRain;
+$('#closeBtn').onclick=()=>{const v=$('#closeSel').value;if(!v)return;const[d,id]=v.split('|');S.closed[d]=[...new Set([...(S.closed[d]||[]),id])];render()};
+$('#run').onclick=run;
+$('#undo').onclick=()=>{if(!hist.length)return;plan=hist.pop();log('Operator','Undo: previous itinerary version restored');render()};
+$('#reset').onclick=()=>{S=blankSig();plan=clone(BASE);hist=[];queue=[];changes=[];sup=[];chat=[];K={det:0,auto:0,hum:0,cost:0};$('#trace').innerHTML='<p class="small">Run the agents to see each step.</p>';$('#wa').textContent='No update drafted yet.';syncCtl();log('Operator','Demo reset');setMode();render()};
+['#pace','#pax','#lim','#nrRule'].forEach(s=>$(s).addEventListener('change',render));$$('input[name=auto]').forEach(r=>r.addEventListener('change',()=>{log('Operator','Autonomy set to '+P().mode);render()}));
+log('Operator','Package GOA-3N4D-1218 loaded: 2 adults, Candolim');render();
+}
+</script>
+</body></html>
